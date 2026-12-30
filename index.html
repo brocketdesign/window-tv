@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloud Mountain: a window in your screen</title>
+<meta name="description" content="A 3D mountain that moves with you, like a real window. Free, in your browser, nothing to install.">
+<meta property="og:title" content="Cloud Mountain: a window in your screen">
+<meta property="og:description" content="Move, and the view moves with you. Walk to the edge and look down. Free, in your browser.">
+<meta property="og:image" content="https://brocketdesign.github.io/window-tv/thumbs/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./thumbs/mountain.jpg">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#061014;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:#dbe9ea}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#bar{position:fixed;left:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 32px);transition:opacity .4s}
+body.idle #bar:not(:focus-within){opacity:0}
+body.idle{cursor:none}
+button,summary{font:inherit;color:inherit;background:#0b1c21e6;border:1px solid #37565c;border-radius:6px;padding:8px 12px;cursor:pointer;list-style:none}
+[hidden]{display:none!important}
+button:hover,summary:hover{background:#163038}
+button[aria-pressed=true]{background:#dbe9ea;color:#0b1c21;border-color:#dbe9ea}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid #ff7d9c;outline-offset:2px}
+details{position:relative}
+#panel{position:absolute;bottom:46px;left:0;width:270px;background:#0b1c21f5;border:1px solid #37565c;border-radius:6px;padding:14px;display:grid;gap:12px}
+#panel label{display:grid;gap:4px}
+#panel output{float:right}
+#panel input{width:100%;accent-color:#ff7d9c}
+#panel label[hidden]{display:none}
+#panel p{margin:0;color:#a4bdc0;font-size:13px}
+#msg{position:fixed;left:16px;top:16px;max-width:min(420px,calc(100% - 32px));background:#0b1c21e6;border-radius:6px;padding:10px 14px}
+#msg:empty{display:none}
+#cam{position:fixed;right:16px;top:16px;width:150px;border-radius:6px;transform:scaleX(-1);display:none}
+body.showcam #cam{display:block}
+#scenes{position:fixed;right:16px;bottom:16px;display:flex;gap:10px;max-width:calc(100% - 600px);overflow-x:auto;padding:4px;transition:opacity .4s}
+body.idle #scenes:not(:focus-within){opacity:0}
+.card{padding:0;border:2px solid #0b1c21;border-radius:8px;overflow:hidden;position:relative;flex:none;width:148px;height:84px;background:#0b1c21;transition:border-color .2s}
+.card img{width:100%;height:100%;object-fit:cover;display:block;opacity:.72;transition:opacity .2s,transform .5s}
+.card:hover img,.card[aria-current] img{opacity:1}.card:hover img{transform:scale(1.05)}
+.card span{position:absolute;inset:auto 0 0;padding:16px 8px 5px;text-align:left;font-size:13px;font-weight:600;color:#fff;background:linear-gradient(#0000,#000b)}
+.card[aria-current]{border-color:#fff}.card.loading img{opacity:.3}
+#limits{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#limits i{--n:0;position:absolute;opacity:min(1,var(--n)*1.6);background:radial-gradient(closest-side,#fff8,#fff2 55%,#fff0)}
+#limits i::after{content:"";position:absolute;border-radius:3px;background:#fff;box-shadow:0 0 0 1px #0002,0 0 14px #0006}
+#limits .left,#limits .right{top:8%;bottom:8%;width:110px}
+#limits .top,#limits .bottom{left:14%;right:14%;height:90px}
+#limits .left{left:-55px}#limits .right{right:-55px}#limits .top{top:-45px}#limits .bottom{bottom:-45px}
+#limits .left::after,#limits .right::after{top:50%;height:46%;width:3px;transform:translateY(-50%) scaleY(var(--n))}
+#limits .top::after,#limits .bottom::after{left:50%;width:46%;height:3px;transform:translateX(-50%) scaleX(var(--n))}
+#limits .left::after{left:63px}#limits .right::after{right:63px}#limits .top::after{top:53px}#limits .bottom::after{bottom:53px}
+body.clean>:not(#view){display:none!important}
+#title{position:fixed;left:50%;top:13%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;color:#fff;text-shadow:0 1px 14px #0009}
+#title strong{display:block;font:500 clamp(26px,3.6vw,48px)/1.15 "Avenir Next",Avenir,system-ui,sans-serif}
+#title span{font-size:15px}
+#title.show{animation:name 4.6s .7s both}
+@keyframes name{0%{opacity:0}22%,70%{opacity:1}100%{opacity:0}}
+@media(max-width:1120px){#scenes{bottom:72px;right:auto;left:12px;max-width:calc(100% - 24px)}}
+@media(prefers-reduced-motion:reduce){.card img{transition:none!important}}
+@media(max-width:600px){#scenes{bottom:112px}#panel{position:fixed;left:16px;bottom:110px}}
+</style>
+<script type="importmap">{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="A 3D view seen through the screen as if it were a window"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="limits" aria-hidden="true"><i class="left"></i><i class="right"></i><i class="top"></i><i class="bottom"></i></div>
+<div id="msg" role="status"></div>
+<div id="title" aria-live="polite"><strong id="name"></strong><span id="count"></span></div>
+<nav id="scenes" aria-label="Scenes"></nav>
+<div id="bar">
+  <button id="track" aria-pressed="false">Follow my eyes</button>
+  <button id="edge" aria-pressed="false" hidden>Walk to the edge</button>
+  <button id="room" aria-pressed="false">Show TV in a room</button>
+  <button id="sound" aria-pressed="false">Sound</button>
+  <button id="full">Full screen</button>
+  <details><summary>Settings</summary>
+    <div id="panel">
+      <label><span>Screen width <output id="o-width"></output></span><input id="s-width" type="range" min="20" max="200" step="1"></label>
+      <label><span>Camera field of view <output id="o-fov"></output></span><input id="s-fov" type="range" min="45" max="110" step="1"></label>
+      <label><span>Movement strength <output id="o-gain"></output></span><input id="s-gain" type="range" min="0.5" max="2.5" step="0.1"></label>
+      <label id="rainrow"><span>Rain <output id="o-rain"></output></span><input id="s-rain" type="range" min="0" max="1" step="0.05"></label>
+      <button id="level">Set my eye height as level</button>
+      <button id="showcam" aria-pressed="false">Show camera picture</button>
+      <p>Measure the visible width of your screen for the most convincing depth. Camera video is processed in this page and never uploaded.</p>
+    </div>
+  </details>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
