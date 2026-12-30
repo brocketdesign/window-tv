@@ -339,6 +339,7 @@ const first = SCENES.find(x => x.id === new URLSearchParams(location.search).get
 if (!film) say('Building the scene. This takes a few seconds.');
 goTo(first).then(async () => {
   if (view && !stopTracking && !starting) say(''); // the tracking messages stay
+  if (embed) requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('window-ready', '*'))); // the page around us can take its poster away
   if (film) return (await import('./record.js')).record({ film, renderer, composer, snapshot, finish, room, eye, glass, shared, draw, view, setRoom: on => { roomMode = on; } });
   // then get the others ready quietly, so changing is instant
   if (matchMedia('(pointer: coarse)').matches) return; // phones have less memory: load the others only when asked
